@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weather Info with Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+<style>
+  body {
+    font-family: 'Poppins', sans-serif;
+    background: linear-gradient(135deg, #0f172a, #1e293b);
+    color: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  .weather-card {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
+    padding: 30px 40px;
+    border-radius: 18px;
+    box-shadow: 0 4px 30px rgba(0, 0, 0, 0.3);
+    text-align: center;
+    width: 360px;
+    transition: all 0.3s ease;
+    position: relative;
+    z-index: 10;
+  }
+
+  input {
+    width: 100%;
+    padding: 12px 15px;
+    margin-top: 15px;
+    border-radius: 10px;
+    border: none;
+    font-size: 1rem;
+    outline: none;
+    background: rgba(255,255,255,0.15);
+    color: #f8fafc;
+  }
+
+  button {
+    margin-top: 15px;
+    background: #3b82f6;
+    color: white;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.3s;
+  }
+
+  button:hover { background: #2563eb; }
+
+  .small-btn { background: #10b981; }
+  .small-btn:hover { background: #059669; }
+
+  #temperature {
+    font-size: 2rem;
+    margin: 10px 0;
+    color: #60a5fa;
+    text-shadow: 0 0 10px rgba(59,130,246,0.5);
+  }
+
+  /* MAP POPUP */
+  #mapModal {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(15, 23, 42, 0.95);
+    backdrop-filter: blur(12px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    animation: fadeIn 0.4s ease;
+  }
+
+  #map {
+    height: 80vh;
+    width: 90vw;
+    border-radius: 12px;
+    box-shadow: 0 0 25px rgba(0,0,0,0.4);
+  }
+
+  #closeMap {
+    margin-top: 15px;
+    background: #ef4444;
+  }
+
+  #closeMap:hover { background: #dc2626; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  #suggestions {
+  position: absolute;
+  top: 55px; /* adjust to input height */
+  width: 100%;
+  background: rgba(255,255,255,0.9);
+  color: #000;
+  border-radius: 6px;
+  max-height: 200px;
+  overflow-y: auto;
+  z-index: 50;
+  font-size: 0.9rem;
+}
+
+.suggestion-item {
+  padding: 10px;
+  cursor: pointer;
+  border-bottom: 1px solid #ddd;
+}
+
+.suggestion-item:hover {
+  background-color: #e2e8f0;
+}
+
+</style>
+</head>
+<body>
+
+  <div class="weather-card">
+    <h2>🌦️ Current Weather</h2>
+    <input type="text" id="cityInput" placeholder="Enter city name..." autocomplete="off" />
+    <div id="suggestions" style="position: relative;"></div>
+    <!-- <input type="text" id="cityInput" placeholder="Enter city name..." /> -->
+    <button onclick="fetchWeatherByCity()">🔍 Check Weather</button>
+
+    <p id="location">Detecting your location...</p>
+    <h3 id="temperature">-- °C</h3>
+    <p id="humidity">--</p>
+
+    <button class="small-btn" onclick="fetchWeather()">📍 Use My Location</button>
+    <button onclick="openMap()">🗺️ View Map</button>
+    <button class="small-btn" onclick="goBack()">⬅️ Back to Dashboard</button>
+  </div>
+  
+  
+
+
+  <!-- 🌍 MAP MODAL -->
+  <div id="mapModal">
+    <div id="map"></div>
+    <button id="closeMap" onclick="closeMap()">✖ Close Map</button>
+  </div>
+  
+
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script>
+const API_KEY = "ae2a247e142c07708e3161f8f145593c";
+let map, marker;
+
+/* 🌦️ Get weather by city */
+async function fetchWeatherByCity() {
+  const city = document.getElementById("cityInput").value.trim();
+  if (!city) return alert("Please enter a city name!");
+
+  const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=metric`);
+  const data = await res.json();
+
+  if (data.cod !== 200) {
+    alert("City not found!");
+    return;
+  }
+
+  showWeather(data);
+}
+
+/* 📍 Weather by location */
+async function fetchWeather() {
+  navigator.geolocation.getCurrentPosition(async (pos) => {
+    const { latitude, longitude } = pos.coords;
+    const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${latitude}&lon=${longitude}&appid=${API_KEY}&units=metric`);
+    const data = await res.json();
+    showWeather(data);
+  });
+}
+
+/* 🧭 Show weather details */
+function showWeather(data) {
+  document.getElementById('location').textContent = `${data.name}, ${data.sys.country}`;
+  document.getElementById('temperature').textContent = `🌡️ ${data.main.temp.toFixed(1)} °C`;
+  document.getElementById('humidity').textContent = `💧 Humidity: ${data.main.humidity}%`;
+}
+
+/* 🗺️ Open interactive map */
+function openMap() {
+  document.getElementById('mapModal').style.display = "flex";
+
+  if (!map) {
+    map = L.map('map').setView([20.5937, 78.9629], 5); // India center
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // 🖱️ On click → fetch weather
+    map.on('click', async (e) => {
+      const { lat, lng } = e.latlng;
+
+      if (marker) map.removeLayer(marker);
+      marker = L.marker([lat, lng]).addTo(map)
+        .bindPopup("Fetching weather...").openPopup();
+
+      const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lng}&appid=${API_KEY}&units=metric`);
+      const data = await res.json();
+
+      if (data.cod === 200) {
+        marker.setPopupContent(`🌡️ ${data.main.temp.toFixed(1)} °C<br>💧 ${data.main.humidity}%<br>📍 ${data.name}`);
+        showWeather(data);
+      } else {
+        marker.setPopupContent("Weather not found here!");
+      }
+    });
+  }
+}
+
+/* ❌ Close map */
+function closeMap() {
+  document.getElementById('mapModal').style.display = "none";
+}
+
+const cityInput = document.getElementById("cityInput");
+const suggestions = document.getElementById("suggestions");
+
+// Use GeoDB Cities API (RapidAPI)
+const GEO_API_URL = "https://wft-geo-db.p.rapidapi.com/v1/geo/cities";
+const GEO_API_KEY = "262a053e-7115-452b-b1e2-a73f1a3433c5"; // get free key from RapidAPI
+
+cityInput.addEventListener("input", async () => {
+  const query = cityInput.value.trim();
+  if (!query) {
+    suggestions.innerHTML = "";
+    return;
+  }
+
+  try {
+    const res = await fetch(`${GEO_API_URL}?namePrefix=${query}&limit=5&sort=-population`, {
+      method: "GET",
+      headers: {
+        "X-RapidAPI-Key": GEO_API_KEY,
+        "X-RapidAPI-Host": "wft-geo-db.p.rapidapi.com"
+      }
+    });
+    const data = await res.json();
+    suggestions.innerHTML = data.data.map(city => 
+      `<div class="suggestion-item" onclick="selectCity('${city.name}')">${city.name}, ${city.countryCode}</div>`
+    ).join("");
+  } catch (err) {
+    console.error(err);
+  }
+});
+
+// When user clicks a suggestion
+function selectCity(cityName) {
+  cityInput.value = cityName;
+  suggestions.innerHTML = "";
+  fetchWeatherByCity(); // call your existing weather fetch
+}
+
+// Hide suggestions when clicking outside
+document.addEventListener("click", e => {
+  if (!cityInput.contains(e.target)) suggestions.innerHTML = "";
+});
+function goBack() {
+  window.location.href = "index.html"; // replace with your dashboard HTML file
+}
+
+
+/* 🌤️ Auto load weather */
+fetchWeather();
+</script>
+</body>
+</html>

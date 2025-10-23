@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>🏭 Industrial Sensor Dashboard — Pro Dials</title>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-dark: #0b1220;
+    --panel-dark: rgba(255,255,255,0.04);
+    --glass: rgba(255,255,255,0.03);
+    --accent: #f59e0b;
+    --ok: #10b981;
+    --danger: #ef4444;
+    --muted: #94a3b8;
+    --card-radius: 14px;
+    --glass-border: rgba(255,255,255,0.06);
+  }
+
+  /* Day theme overrides */
+  body.day { --bg-dark: #f6f8fb; --panel-dark: rgba(16,24,40,0.02); --glass: rgba(0,0,0,0.02); --muted: #475569; --glass-border: rgba(0,0,0,0.06); color:#0f172a; }
+
+  html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;overflow: hidden;}
+  body{
+    background: linear-gradient(135deg,var(--bg-dark), #0f172a 60%);
+    color: #e6eef8;
+    padding:24px;
+    transition: background 300ms ease, color 300ms ease;
+  }
+
+  .topbar{
+    max-width:1400px;margin:0 auto 18px;display:flex;align-items:center;gap:12px;justify-content:space-between;
+  }
+  .brand{
+    display:flex;align-items:center;gap:12px;
+  }
+  .logo{
+    width:48px;height:48px;border-radius:10px;background:linear-gradient(135deg,#7c3aed,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:700;color:white;box-shadow:0 6px 18px rgba(2,6,23,0.5);
+  }
+  h1{font-size:18px;margin:0;font-weight:700;letter-spacing:0.2px;}
+  .controls{display:flex;gap:10px;align-items:center;}
+
+  .btn{
+    background:var(--glass);border:1px solid var(--glass-border);padding:8px 12px;border-radius:10px;color:inherit;cursor:pointer;font-weight:600;
+    display:inline-flex;align-items:center;gap:8px;
+  }
+  .btn:hover{transform:translateY(-2px);}
+
+  .container{
+    max-width:1400px;margin:18px auto 60px;display:grid;grid-template-columns: 420px 1fr;gap:22px;
+  }
+
+  /* Left column (dials + status) */
+  .left{
+    display:flex;flex-direction:column;gap:18px;
+  }
+
+  .card{
+    background:var(--panel-dark);
+    border-radius:var(--card-radius);
+    padding:18px;
+    box-shadow: 0 6px 20px rgba(2,6,23,0.5);
+    border:1px solid var(--glass-border);
+    transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease, background 220ms;
+    overflow:hidden;
+  }
+  body.day .card{ box-shadow:0 6px 18px rgba(8,16,32,0.06); }
+
+  .card h2{margin:0 0 10px 0;font-size:14px;font-weight:700;color:inherit;}
+  .dials{display:flex;gap:12px;align-items:center;justify-content:space-between;}
+  .dial-wrap{width:128px;text-align:center;}
+  .dial-title{font-size:12px;color:var(--muted);margin-top:8px}
+
+  /* big metric row */
+  .metric-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .metric-value{font-size:26px;font-weight:700}
+
+  /* Alerts and stats */
+  .alerts-list{list-style:none;padding:0;margin:8px 0 0 0;display:flex;flex-direction:column;gap:8px}
+  .alerts-list li{padding:10px;border-radius:10px;background:linear-gradient(90deg, rgba(255,255,255,0.02), transparent);display:flex;justify-content:space-between;align-items:center;font-weight:600}
+  .alerts-dot{width:10px;height:10px;border-radius:50%}
+
+  /* Right column: charts & stats */
+  .right{
+    display:flex;flex-direction:column;gap:18px;
+    
+  }
+
+  .charts-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:14px;
+  }
+  .wide{grid-column:span 2}
+
+  canvas{background:transparent;border-radius:8px}
+
+  .stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+  .stat{background:transparent;padding:12px;border-radius:10px;border:1px solid var(--glass-border);display:flex;flex-direction:column;gap:6px}
+  .stat .label{font-size:12px;color:var(--muted)}
+  .stat .value{font-weight:700;font-size:16px}
+
+  .footer{max-width:1400px;margin:30px auto 0;text-align:center;color:var(--muted);font-size:13px}
+
+  /* Responsive */
+  @media(max-width:1000px){
+    .container{grid-template-columns:1fr; padding-bottom:40px;}
+    .charts-grid{grid-template-columns:1fr;}
+  }
+
+  /* circular gauge SVG styling */
+  .gsvg{width:128px;height:128px;display:block;margin:0 auto}
+  .g-bg{stroke:rgba(255,255,255,0.06);stroke-width:10;fill:none}
+  .g-arc{stroke-width:10;fill:none;stroke-linecap:round;transition:stroke-dashoffset 600ms cubic-bezier(.2,.9,.2,1), stroke 400ms}
+  .g-center{font-weight:800;font-size:18px}
+  .project{
+    text-align: center;
+    margin-top: 10px;
+    margin-bottom: 10px;
+  }
+  .project h1{
+    font-size: 30px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    word-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+<div class="project">
+  <h1>MULTI-SAFETY PARAMETER MONTIONRING SYSTEM</h1>
+</div>
+<!-- Top -->
+<div class="topbar">
+  <div class="brand">
+    <div class="logo">SD</div>
+    <div>
+      <h1>Sensor Dashboard </h1>
+      <div style="font-size:12px;color:var(--muted)">Realtime sensor data </div>
+    </div>
+  </div>
+   <div class="controls">
+  <!-- <button id="themeToggle" class="btn">🌙 Theme</button>
+  <button id="muteBtn" class="btn">🔊 Sound On</button> -->
+  <button id="weatherBtn" class="btn">🌦️ Weather Info</button>
+</div>
+
+  <!-- <div class="controls">
+    <button id="themeToggle" class="btn">🌙 Theme</button>
+    <button id="muteBtn" class="btn">🔊 Sound On</button>
+  </div> -->
+</div>
+
+<!-- Main container -->
+<div class="container">
+  <!-- left column -->
+  <div class="left">
+    <!-- dials card -->
+    <div class="card">
+      <h2>Real-time Dials</h2>
+      <div class="dials">
+        <!-- Temperature dial -->
+        <div class="dial-wrap">
+          <svg class="gsvg" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="tempGrad" x1="0" x2="1">
+                <stop offset="0%" stop-color="#10b981"/>
+                <stop offset="60%" stop-color="#f59e0b"/>
+                <stop offset="100%" stop-color="#ef4444"/>
+              </linearGradient>
+            </defs>
+            <circle class="g-bg" cx="60" cy="60" r="44"></circle>
+            <path id="tempArc" class="g-arc" stroke="url(#tempGrad)" d="" />
+            <text x="60" y="62" text-anchor="middle" class="g-center" fill="currentColor" id="tempCenter">--°</text>
+          </svg>
+          <div class="dial-title">Temperature</div>
+        </div>
+
+        <!-- Humidity dial -->
+        <div class="dial-wrap">
+          <svg class="gsvg" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="humGrad" x1="0" x2="1">
+                <stop offset="0%" stop-color="#60a5fa"/>
+                <stop offset="100%" stop-color="#3b82f6"/>
+              </linearGradient>
+            </defs>
+            <circle class="g-bg" cx="60" cy="60" r="44"></circle>
+            <path id="humArc" class="g-arc" stroke="url(#humGrad)" d="" />
+            <text x="60" y="62" text-anchor="middle" class="g-center" fill="currentColor" id="humCenter">--%</text>
+          </svg>
+          <div class="dial-title">Humidity</div>
+        </div>
+
+        <!-- Water dial -->
+        <div class="dial-wrap">
+          <svg class="gsvg" viewBox="0 0 120 120">
+            <defs>
+              <linearGradient id="waterGrad" x1="0" x2="1">
+                <stop offset="0%" stop-color="#38bdf8"/>
+                <stop offset="100%" stop-color="#06b6d4"/>
+              </linearGradient>
+            </defs>
+            <circle class="g-bg" cx="60" cy="60" r="44"></circle>
+            <path id="waterArc" class="g-arc" stroke="url(#waterGrad)" d="" />
+            <text x="60" y="62" text-anchor="middle" class="g-center" fill="currentColor" id="waterCenter">--</text>
+          </svg>
+          <div class="dial-title">Water Level (cm)</div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <div style="font-size:13px;color:var(--muted)">Seismic</div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+            <div id="seismicDot" style="width:12px;height:12px;border-radius:50%;background:#10b981"></div>
+            <div id="seismicText" style="font-weight:700">SAFE</div>
+          </div>
+        </div>
+
+        <div style="text-align:right">
+          <div style="font-size:12px;color:var(--muted)">Last update</div>
+          <div id="lastTime" style="font-weight:700;">--:--:--</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- alerts + stats -->
+    <div class="card">
+      <h2>Active Alerts</h2>
+      <ul class="alerts-list" id="alertsList">
+        <li style="opacity:0.6">No alerts</li>
+      </ul>
+
+      <h2 style="margin-top:14px">Statistics</h2>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <div style="flex:1">
+          <div style="font-size:12px;color:var(--muted)">Temp (min/max/avg)</div>
+          <div id="tempStats" style="font-weight:700">-- / -- / --</div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:12px;color:var(--muted)">Hum (min/max/avg)</div>
+          <div id="humStats" style="font-weight:700">-- / -- / --</div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:12px;color:var(--muted)">Water (min/max/avg)</div>
+          <div id="waterStats" style="font-weight:700">-- / -- / --</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- right column -->
+  <div class="right">
+    <div class="card">
+      <h2>Trends & Live Charts</h2>
+      <div class="charts-grid" style="margin-top:12px">
+        <div style="grid-column:span 2">
+          <canvas id="tempChart" height="120"></canvas>
+        </div>
+        <div>
+          <canvas id="humChart" height="120"></canvas>
+        </div>
+        <div>
+          <canvas id="waterChart" height="120"></canvas>
+        </div>
+      </div>
+
+      <div class="stats-grid" style="margin-top:16px">
+        <div class="stat">
+          <div class="label">Samples</div>
+          <div id="samples" class="value">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">Uptime</div>
+          <div id="uptime" class="value">0s</div>
+        </div>
+        <div class="stat">
+          <div class="label">Connection</div>
+          <div id="conn" class="value">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- <div class="card">
+      <h2>Controls</h2>
+      <p style="color:var(--muted);margin-top:6px">Quick actions for testing & simulation</p>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="simulateBtn" class="btn" style="padding:10px 12px">🔁 Simulate</button>
+        <button id="resetStatsBtn" class="btn" style="padding:10px 12px">♻️ Reset Stats</button>
+        <button id="downloadCsvBtn" class="btn" style="padding:10px 12px">⬇️ Download CSV</button>
+      </div>
+    </div> -->
+  </div>
+</div>
+
+<div class="footer">Dashboard • Local development • Getting information from aurdino </div>
+<!-- <div class="footer">Continated and raised few more points to make more touch to maie it </div> -->
+
+<!-- alert sound
+<audio id="alertSound" preload="auto">
+  <source src="https://www.soundjay.com/button/beep-07.mp3" type="audio/mpeg">
+</audio> -->
+
+<script>
+/* ---------------------------
+   Utilities: polar to cartesian & arc
+--------------------------- */
+function polarToCartesian(cx,cy,r,angleDeg){
+  const angleRad = (angleDeg - 90) * Math.PI/180.0;
+  return { x: cx + r * Math.cos(angleRad), y: cy + r * Math.sin(angleRad) };
+}
+function describeArc(cx, cy, r, startAngle, endAngle){
+  const start = polarToCartesian(cx, cy, r, endAngle);
+  const end = polarToCartesian(cx, cy, r, startAngle);
+  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+  return ["M", start.x, start.y, "A", r, r, 0, largeArcFlag, 0, end.x, end.y].join(" ");
+}
+
+/* ---------------------------
+   Ensure center text nodes exist
+--------------------------- */
+function ensureCenters(){
+  if(!document.getElementById('tempCenter'))
+    document.getElementById('tempArc').insertAdjacentHTML('afterend',
+      `<text id="tempCenter" x="60" y="62" text-anchor="middle" class="g-center">--°</text>`);
+  if(!document.getElementById('humCenter'))
+    document.getElementById('humArc').insertAdjacentHTML('afterend',
+      `<text id="humCenter" x="60" y="62" text-anchor="middle" class="g-center">--%</text>`);
+  if(!document.getElementById('waterCenter'))
+    document.getElementById('waterArc').insertAdjacentHTML('afterend',
+      `<text id="waterCenter" x="60" y="62" text-anchor="middle" class="g-center">--</text>`);
+}
+ensureCenters();
+
+/* ---------------------------
+   Charts setup (Chart.js)
+--------------------------- */
+const tempCtx = document.getElementById('tempChart').getContext('2d');
+const humCtx  = document.getElementById('humChart').getContext('2d');
+const waterCtx = document.getElementById('waterChart').getContext('2d');
+
+const globalOptions = { animation:false, responsive:true, maintainAspectRatio:false };
+
+const tempChart = new Chart(tempCtx, {
+  type:'line', data:{labels:[], datasets:[{label:'Temperature (°C)', data:[], borderColor:'#fb7185', backgroundColor:'rgba(251,113,133,0.12)', fill:true, tension:0.3}]},
+  options: Object.assign({}, globalOptions, {scales:{y:{min:0,max:50}}})
+});
+const humChart = new Chart(humCtx, {
+  type:'line', data:{labels:[], datasets:[{label:'Humidity (%)', data:[], borderColor:'#60a5fa', backgroundColor:'rgba(96,165,250,0.1)', fill:true, tension:0.3}]},
+  options: Object.assign({}, globalOptions, {scales:{y:{min:0,max:100}}})
+});
+const waterChart = new Chart(waterCtx, {
+  type:'line', data:{labels:[], datasets:[{label:'Water Level (cm)', data:[], borderColor:'#34d399', backgroundColor:'rgba(56,189,144,0.08)', fill:true, tension:0.3}]},
+  options: Object.assign({}, globalOptions, {scales:{y:{min:0,max:5}}})
+});
+
+/* ---------------------------
+   Runtime vars
+--------------------------- */
+let sampleCount = 0;
+let startTime = Date.now();
+const history = { temperature:[], humidity:[], water_level:[] };
+
+/* ---------------------------
+   WebSocket connection
+--------------------------- */
+let ws;
+function connectWS(){
+  ws = new WebSocket(`ws://${location.host}`);
+  document.getElementById('conn').textContent = 'Connecting...';
+
+  ws.onopen = ()=>{ document.getElementById('conn').textContent = 'Connected'; };
+  ws.onclose = ()=>{ document.getElementById('conn').textContent = 'Disconnected'; setTimeout(connectWS,2000); };
+  ws.onerror = ()=>{ document.getElementById('conn').textContent = 'Error'; };
+
+  ws.onmessage = (ev)=>{
+    try{
+      const data = JSON.parse(ev.data);
+      handleTelemetry(data);
+    }catch(e){ console.warn('Invalid data', ev.data); }
+  };
+}
+connectWS();
+
+/* ---------------------------
+   Handle telemetry safely
+--------------------------- */
+function handleTelemetry(d){
+  const temp = parseFloat(d.temperature) || 0;
+  const hum  = parseInt(d.humidity) || 0;
+  const water = parseFloat(d.water_level) || 0;
+  const seismic = !!d.seismic_alert;
+  const ts = d.timestamp ? new Date(d.timestamp) : new Date();
+
+  sampleCount++;
+  document.getElementById('samples').textContent = sampleCount;
+  document.getElementById('lastTime').textContent = ts.toLocaleTimeString();
+
+  // Update dials center text
+  document.getElementById('tempCenter').textContent = `${temp.toFixed(1)}°`;
+  document.getElementById('humCenter').textContent  = `${hum}%`;
+  document.getElementById('waterCenter').textContent = `${water.toFixed(1)}cm`;
+
+  // Update arcs
+  const startAngle = 200, endAngle=-20, span=260;
+  document.getElementById('tempArc').setAttribute('d', describeArc(60,60,44,startAngle,startAngle + temp/50*span));
+  document.getElementById('humArc').setAttribute('d', describeArc(60,60,44,startAngle,startAngle + hum/100*span));
+  document.getElementById('waterArc').setAttribute('d', describeArc(60,60,44,startAngle,startAngle + water/4*span));
+
+  // Update seismic
+  const seDot = document.getElementById('seismicDot'), seText = document.getElementById('seismicText');
+  if(seismic){ seDot.style.background='var(--danger)'; seText.textContent='ALERT'; seText.style.color='var(--danger)'; }
+  else { seDot.style.background='var(--ok)'; seText.textContent='SAFE'; seText.style.color='var(--ok)'; }
+
+  // Update charts
+  addToChart(tempChart, ts.toLocaleTimeString(), temp);
+  addToChart(humChart, ts.toLocaleTimeString(), hum);
+  addToChart(waterChart, ts.toLocaleTimeString(), water);
+
+  // Save history
+  history.temperature.push(temp);
+  history.humidity.push(hum);
+  history.water_level.push(water);
+
+  // Alerts
+  updateAlerts(temp,hum,water,seismic);
+  updateStats();
+}
+
+/* ---------------------------
+   Charts helper
+--------------------------- */
+function addToChart(chart,label,value){
+  chart.data.labels.push(label);
+  chart.data.datasets[0].data.push(value);
+  if(chart.data.labels.length>30){ chart.data.labels.shift(); chart.data.datasets[0].data.shift(); }
+  chart.update();
+}
+
+/* ---------------------------
+   Alerts & stats
+--------------------------- */
+function updateAlerts(temp,hum,water,seismic){
+  const el=document.getElementById('alertsList'); el.innerHTML='';
+  const alerts=[];
+  if(temp>=35) alerts.push('🔥 High Temperature');
+  if(hum>=80) alerts.push('💧 High Humidity');
+  if(water>=2.0) alerts.push('🌊 High Water Level');
+  if(seismic) alerts.push('🚨 Seismic Alert');
+  if(alerts.length===0) el.innerHTML='<li style="opacity:0.6">All sensors normal</li>';
+  else alerts.forEach(a=>{ const li=document.createElement('li'); li.textContent=a; el.appendChild(li); });
+}
+
+function updateStats(){
+  function stats(arr){ if(arr.length===0) return {min:'--',max:'--',avg:'--'}; const min=Math.min(...arr), max=Math.max(...arr); const avg=arr.reduce((a,b)=>a+b,0)/arr.length; return {min,max,avg}; }
+  const t=stats(history.temperature), h=stats(history.humidity), w=stats(history.water_level);
+  document.getElementById('tempStats').textContent=`${t.min.toFixed(1)} / ${t.max.toFixed(1)} / ${t.avg.toFixed(1)}`;
+  document.getElementById('humStats').textContent=`${h.min.toFixed(1)} / ${h.max.toFixed(1)} / ${h.avg.toFixed(1)}`;
+  document.getElementById('waterStats').textContent=`${w.min.toFixed(1)} / ${w.max.toFixed(1)} / ${w.avg.toFixed(1)}`;
+}
+// Navigate to weather page
+document.getElementById('weatherBtn').addEventListener('click', () => {
+  window.location.href = 'index2.html';
+});
+
+</script>
+
+</body>
+</html>
